@@ -1,4 +1,4 @@
-use super::wavetable::{VOICE_COUNT, WAVETABLE, WAVETABLE_COUNT, voices};
+use super::wavetable::{voices, VOICE_COUNT, WAVETABLE, WAVETABLE_COUNT};
 use crate::console::Console;
 
 const SAMPLE_RATE_REG: u8 = 0xA8;
@@ -75,8 +75,7 @@ const fn envelope_thresholds() -> [u16; NUM_ENVELOPES] {
     let mut thresholds = [0u16; NUM_ENVELOPES];
     let mut slot = 0;
     while slot < NUM_ENVELOPES {
-        thresholds[slot] =
-            ENVELOPE_BINS[slot][1] as u16 | ((ENVELOPE_BINS[slot][2] as u16) << 8);
+        thresholds[slot] = ENVELOPE_BINS[slot][1] as u16 | ((ENVELOPE_BINS[slot][2] as u16) << 8);
         slot += 1;
     }
     thresholds
@@ -236,6 +235,19 @@ impl TrackSequencer {
         let freq_table =
             unsafe { track.add(TRACK_HEADER_SIZE + pattern_count as usize * 2) as *const u16 };
         console.set_rom_bank(restore_bank);
+
+        let v = voices();
+        for ch in 0..VOICE_COUNT {
+            unsafe {
+                CUR_VOL[ch] = 0;
+                ENV_SLOT[ch] = NUM_ENVELOPES as u8;
+                ENV_SUPPRESSED[ch] = false;
+                ENV_THRESHOLD[ch] = 0;
+                ACTIVE_FX[ch] = ACTIVE_FX_NONE;
+            }
+            v[ch].set_volume(0);
+        }
+
         Self {
             track,
             track_bank,
