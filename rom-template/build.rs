@@ -130,6 +130,11 @@ fn assemble_asm_lib(manifest_dir: &str, out_dir: &str) {
     }
 
     let lib = asm_out_dir.join("libasm.a");
+    if let Err(e) = fs::remove_file(&lib) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            panic!("failed to remove stale {}: {e}", lib.display());
+        }
+    }
     let status = Command::new("llvm-ar")
         .arg("crs")
         .arg(&lib)
