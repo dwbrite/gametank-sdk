@@ -227,14 +227,13 @@ const SEQ_CMD_JUMP: u8 = 6;
 
 impl TrackSequencer {
     // Create a sequencer for the given track descriptor
-    pub fn new(console: &mut Console, track: *const u8, track_bank: u8, restore_bank: u8) -> Self {
+    pub fn new(console: &mut Console, track: *const u8, track_bank: u8) -> Self {
         console.set_rom_bank(track_bank);
         let bpm = unsafe { read_u16(track, TRACK_BPM_OFFSET) };
         let speed = unsafe { read_u16(track, TRACK_SPEED_OFFSET) };
         let pattern_count = unsafe { *track.add(TRACK_PATTERN_COUNT_OFFSET) };
         let freq_table =
             unsafe { track.add(TRACK_HEADER_SIZE + pattern_count as usize * 2) as *const u16 };
-        console.set_rom_bank(restore_bank);
 
         let v = voices();
         for ch in 0..VOICE_COUNT {
@@ -270,10 +269,9 @@ impl TrackSequencer {
     // point each voice at a wavetable, mute all voices,
     // and set the audio_freq register. TODO: channels
     // should default to the first instrument perhaps?
-    pub fn init_voices(&self, console: &mut Console, restore_bank: u8) {
+    pub fn init_voices(&self, console: &mut Console) {
         console.set_rom_bank(AUDIO_ASSET_BANK);
         console.audio.load_instruments(&INSTRUMENT_TABLES);
-        console.set_rom_bank(restore_bank);
 
         let v = voices();
         for i in 0..VOICE_COUNT {
@@ -283,9 +281,8 @@ impl TrackSequencer {
         unsafe { core::ptr::write_volatile(0x2006 as *mut u8, SAMPLE_RATE_REG) };
     }
 
-    // Advance the sequencer by one frame every game loop. `restore_bank` us
-    // gets back to where we started after the sequencer uses its `track_bank`
-    pub fn tick(&mut self, console: &mut Console, restore_bank: u8) {
+    // Advance the sequencer by one frame every game loop
+    pub fn tick(&mut self, console: &mut Console) {
         if self.stopped {
             return;
         }
@@ -294,7 +291,6 @@ impl TrackSequencer {
             self.primed = true;
             console.set_rom_bank(self.track_bank);
             self.advance_beat(console);
-            console.set_rom_bank(restore_bank);
             if self.stopped {
                 return;
             }
@@ -302,7 +298,7 @@ impl TrackSequencer {
 
         self.frame_acc += self.bpm;
 
-        self.advance_envelopes(console, restore_bank);
+        self.advance_envelopes(console);
 
         if self.fx_active_mask != 0 {
             let mut remaining = self.speed;
@@ -322,14 +318,13 @@ impl TrackSequencer {
             self.frame_acc -= BEAT_THRESHOLD;
             console.set_rom_bank(self.track_bank);
             self.advance_beat(console);
-            console.set_rom_bank(restore_bank);
         }
     }
 
     // Walk each channel's volume envelope on the frame clock. Envelopes
     // span an entire beat, so its threshold is the beat threshold
     // divided by the step count, which gt-tracker bakes at export.
-    fn advance_envelopes(&mut self, console: &mut Console, restore_bank: u8) {
+    fn advance_envelopes(&mut self, console: &mut Console) {
         let v = voices();
         console.set_rom_bank(AUDIO_ASSET_BANK);
         for ch in 0..VOICE_COUNT {
@@ -350,7 +345,6 @@ impl TrackSequencer {
                 }
             }
         }
-        console.set_rom_bank(restore_bank);
     }
 
     fn advance_tick(&mut self) {

@@ -113,17 +113,16 @@ fn main(console: &mut Console) {
 
     let mut sequencer = TrackSequencer::new(
         console,
-        MY_MELODY.as_ptr()
-        MY_MELODY_BANK,
-        126
+        MY_MELODY.as_ptr(),
+        MY_MELODY_BANK
     );
-    // Load instruments into RAM then (re-)activate the bank for blitter
-    sequencer.init_voices(console, 126);
+    // Load instruments into ACP RAM
+    sequencer.init_voices(console);
 
     loop {
         unsafe { wait_vblank(); }
         console.flip_framebuffers();
-        sequencer.tick(console, 126);  // called every frame
+        sequencer.tick(console);  // called every frame
     }
 }
 ```
