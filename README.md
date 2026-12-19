@@ -155,8 +155,8 @@ find . -name "*.asm" -exec bash -c 'filename=$(basename "{}" .asm); echo "Assemb
 # Inside container: create static library from assembled objects
 llvm-ar rcs target/asm/libasm.a target/asm/*.o && rm target/asm/*.o
 
-# Inside container: build with cargo+mos
-cargo +mos build --release
+# Inside container: build with cargo+llvm-mos
+cargo build --release
 ```
 
 ## Advanced: Nix Flake
@@ -169,7 +169,7 @@ It is available in the `rom-template/` folder, aka the `gametank/` folder of a g
 nix develop
 
 # Manually build your game project as noted above
-cargo +mos build --release
+cargo build --release
 
 # Run any of the SDK binaries in your local environment
 cargo run -p gametank-sdk --bin gtrom -- init

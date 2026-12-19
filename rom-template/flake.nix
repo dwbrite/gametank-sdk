@@ -1,17 +1,11 @@
 # GameTank ROM development environment
 #
-# Provides rustup and the mos-llvm Rust toolchain needed to build ROMs
-# targeting the GameTank's 65C02 CPU, mirroring the docker.io/dwbrite/rust-mos:gte
-# container used by `gtrom build`. `shellHook` links a prebuilt rust-mos
-# compiler as the mos rustup toolchain and puts mos-clang/lld
-# (from llvm-mos-sdk, used by rustc as the linker for this target)
-# and ca65/ld65 (used to assemble the FM audio firmware) on $PATH.
-
+# Provides rustup and the llvm-mos Rust toolchain needed to build ROMs
 #
 # Usage:
 #   nix develop  # enter dev shell; installs rustup and links rust-mos
 #   cd <your-game-directory>
-#   cargo +mos build --release
+#   cargo build --release
 #   gtrom convert target/mos-unknown-none/release/rom -o rom.gtr
 #   gte rom.gtr
 #
@@ -143,16 +137,13 @@
             # (mos-clang/lld) that rustc invokes to link.
             export PATH="$HOME/.cargo/bin:$PATH"
 
-            # Link rust-mos as the 'mos' named toolchain so that
-            #   cargo +mos build -Z build-std=core --target mos-unknown-none
-            # works without a container.
             rustup toolchain link mos ${rust-mos} 2>/dev/null \
               && echo "rust-mos: linked as 'mos' toolchain (${rust-mos})" \
               || echo "rust-mos: 'mos' toolchain already linked"
 
             echo ""
             echo "Build ROM with the commands:"
-            echo "cargo +mos build --release"
+            echo "cargo build --release"
             echo "gtrom convert target/mos-unknown-none/release/rom -o rom.gtr"
             echo ""
             echo "And launch the ROM via the emulator:"

@@ -43,7 +43,7 @@ For development outside the container, there is also a nix flake option.
 
 ```sh
 nix develop
-cargo +mos build --release
+cargo build --release
 ```
 
 ## Audio
@@ -63,10 +63,10 @@ Build with a specific backend using `--no-default-features --features <name>`:
 
 ```sh
 # FM synthesis
-cargo +mos build --release --no-default-features --features audio-fm-4ch
+cargo build --release --no-default-features --features audio-fm-4ch
 
 # Default 8-channel wavetable synth
-cargo +mos build --release
+cargo build --release
 ```
 
 Currently, only the wavetable-8ch firmware is supported by `gtt`, the GameTank music tracker.
