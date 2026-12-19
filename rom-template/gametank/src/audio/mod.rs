@@ -14,7 +14,7 @@
 //!
 //! let v = voices();
 //! v[0].set_note(MidiNote::C4);
-//! v[0].set_volume(63);
+//! v[0].set_volume(MAX_VOLUME);
 //! v[0].set_wavetable(WAVETABLE[0]);
 //! ```
 //!
@@ -37,21 +37,21 @@
 //!
 
 // Audio firmware binary - selected via Cargo.toml features
-#[cfg(feature = "audio-wavetable-8ch")]
-pub static FIRMWARE: &[u8; 4096] = include_bytes!("../../audiofw/wavetable-8ch.bin");
+#[cfg(feature = "audio-wavetable")]
+pub static FIRMWARE: &[u8; 4096] = include_bytes!("../../audiofw/wavetable.bin");
 
 #[cfg(feature = "audio-fm-4ch")]
 pub static FIRMWARE: &[u8; 4096] = include_bytes!("../../audiofw/fm-4ch.bin");
 
 // Audio interface modules - selected via Cargo.toml features
-#[cfg(feature = "audio-wavetable-8ch")]
-pub mod wavetable_8ch;
-#[cfg(feature = "audio-wavetable-8ch")]
-pub use wavetable_8ch::*;
+#[cfg(feature = "audio-wavetable")]
+pub mod wavetable;
+#[cfg(feature = "audio-wavetable")]
+pub use wavetable::*;
 
-#[cfg(feature = "audio-wavetable-8ch")]
+#[cfg(feature = "track-sequencer")]
 pub mod track_sequencer;
-#[cfg(feature = "audio-wavetable-8ch")]
+#[cfg(feature = "track-sequencer")]
 pub use track_sequencer::TrackSequencer;
 
 #[cfg(feature = "audio-fm-4ch")]

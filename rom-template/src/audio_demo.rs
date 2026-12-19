@@ -1,11 +1,8 @@
 //! Audio demo module - example chord progressions and sequencing.
 //!
 //! Works with wavetable and FM synthesis cargo features:
-//! - `audio-wavetable-8ch` - 8 voices, 11 PCM instruments
+//! - `audio-wavetable` - 7 voices, 11 PCM instruments
 //! - `audio-fm-4ch` - 4 FM channels, 4 operators each, full ADSR per operator
-
-#[cfg(feature = "audio-wavetable-8ch")]
-const MAX_VOLUME: u8 = 63;
 
 /// Sequencer state for the FM demo
 #[cfg(feature = "audio-fm-4ch")]
@@ -15,7 +12,7 @@ pub struct DemoSequencer {
 }
 
 /// Sequencer state for the wavetable demo
-#[cfg(feature = "audio-wavetable-8ch")]
+#[cfg(feature = "audio-wavetable")]
 pub struct DemoSequencer {
     frame:               u16,
     step:                u8,
@@ -73,22 +70,52 @@ impl DemoSequencer {
     }
 }
 
-#[cfg(feature = "audio-wavetable-8ch")]
+#[cfg(feature = "audio-wavetable")]
 impl DemoSequencer {
     pub const fn new() -> Self {
         Self {
             frame: 0, step: 0,
-            bg_level: MAX_VOLUME - 30, melody_level: MAX_VOLUME - 10,
+            bg_level: 12, melody_level: 16,
             bg_fade_counter: 0, melody_fade_counter: 0,
         }
     }
 
-    /// Call once per frame (60 fps). Advances the sequence.
+    // Fade the background chord one increment every BG_FAGE_INTERVAL
+    fn fade_bg(&mut self, v: &[gametank::audio::Voice]) {
+        const BG_FADE_INTERVAL: u8 = 20;
+        if self.bg_level == 0 {
+            return;
+        }
+        self.bg_fade_counter += 1;
+        if self.bg_fade_counter >= BG_FADE_INTERVAL {
+            self.bg_fade_counter = 0;
+            self.bg_level -= 1;
+            for voice in &v[0..=4] {
+                voice.set_volume(self.bg_level);
+            }
+        }
+    }
+
+    // Fade the melody voice down by one level every MELODY_FADE_INTERVAL
+    fn fade_melody(&mut self, melody_voice: gametank::audio::Voice) {
+        const MELODY_FADE_INTERVAL: u8 = 3;
+        if self.melody_level == 0 {
+            return;
+        }
+        self.melody_fade_counter += 1;
+        if self.melody_fade_counter >= MELODY_FADE_INTERVAL {
+            self.melody_fade_counter = 0;
+            self.melody_level -= 1;
+            melody_voice.set_volume(self.melody_level);
+        }
+    }
+
+    // Call once per frame (60 fps). Advances the sequence.
     pub fn tick(&mut self) {
         use gametank::audio::{voices, MidiNote, VOICE_COUNT};
 
         let v = voices();
-        let melody_voice = VOICE_COUNT - 1;
+        let melody_voice = v[VOICE_COUNT - 1];
 
         match self.step {
             // Build up Cmaj7 chord, one note per second
@@ -98,42 +125,25 @@ impl DemoSequencer {
             4 => { if self.frame == 0 { v[3].set_note(MidiNote::B4); v[3].set_volume(self.bg_level); } }
             5 => { if self.frame == 0 { v[4].set_note(MidiNote::D5); v[4].set_volume(self.bg_level); } }
 
-            // Steps 6-9: arpeggio melody, fade background
+            // Steps 6-9: arpeggio melody while the background chord fades
             6..=9 => {
-                if self.step == 6 && self.frame == 0 {
-                    self.bg_fade_counter = 0;
-                    v[melody_voice].set_volume(self.melody_level);
-                }
                 if self.step == 8 {
                     match self.frame {
-                        0  => v[melody_voice].set_note(MidiNote::E5),
-                        20 => v[melody_voice].set_note(MidiNote::B4),
-                        40 => v[melody_voice].set_note(MidiNote::G4),
+                        0  => { melody_voice.set_volume(self.melody_level); melody_voice.set_note(MidiNote::E5); }
+                        20 => melody_voice.set_note(MidiNote::B4),
+                        40 => melody_voice.set_note(MidiNote::G4),
                         _  => {}
                     }
                 }
-                const BG_FADE_INTERVAL: u8 = if MAX_VOLUME > 32 { 3 } else { 14 };
-                self.bg_fade_counter += 1;
-                if self.bg_fade_counter >= BG_FADE_INTERVAL {
-                    self.bg_fade_counter = 0;
-                    if self.bg_level > 0 {
-                        self.bg_level -= 1;
-                        for i in 0..5 { v[i].set_volume(self.bg_level); }
-                    }
-                }
+                self.fade_bg(&v);
             }
 
-            // Fade out melody
-            10..=26 => {
-                const MELODY_FADE_INTERVAL: u8 = if MAX_VOLUME > 32 { 2 } else { 12 };
-                self.melody_fade_counter += 1;
-                if self.melody_fade_counter >= MELODY_FADE_INTERVAL {
-                    self.melody_fade_counter = 0;
-                    if self.melody_level > 0 {
-                        self.melody_level -= 1;
-                        v[melody_voice].set_volume(self.melody_level);
-                    }
-                }
+            // Steps 10+: fade out the melody (and finish the background
+            // fade, in case it hasn't reached silence yet) until every
+            // voice has come to rest.
+            10..=255 => {
+                self.fade_bg(&v);
+                self.fade_melody(melody_voice);
             }
 
             _ => {}
@@ -164,14 +174,16 @@ pub fn init_demo() -> DemoSequencer {
     DemoSequencer::new()
 }
 
-#[cfg(feature = "audio-wavetable-8ch")]
+#[cfg(feature = "audio-wavetable")]
 pub fn init_demo() -> DemoSequencer {
     use gametank::audio::{voices, WAVETABLE};
 
     let v = voices();
-    for voice in v.iter_mut() {
-        voice.set_wavetable(WAVETABLE[0]);
+    let mut wavetable_idx = 0;
+    for voice in v.iter() {
+        voice.set_wavetable(WAVETABLE[wavetable_idx]);
         voice.set_volume(0);
+        wavetable_idx += 1;
     }
     DemoSequencer::new()
 }
