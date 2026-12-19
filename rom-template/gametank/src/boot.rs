@@ -16,6 +16,7 @@ fn panic(_panic: &PanicInfo<'_>) -> ! {
 }
 
 #[unsafe(link_section = ".data.zp")]
+#[unsafe(no_mangle)]
 pub static mut VBLANK: bool = false;
 
 
@@ -36,13 +37,15 @@ pub static mut BLIT_DONE: bool = true;
 
 
 unsafe extern "C" {
-    pub unsafe fn return_from_interrupt();
-
-    pub unsafe fn wait();
-
     pub unsafe fn enable_irq_handler();
 
     pub unsafe fn disable_irq_handler();
+
+    pub unsafe fn return_from_interrupt();
+
+    pub unsafe fn vblank_nmi();
+
+    pub unsafe fn wait();
 
     /// Set the overflow (V) flag. Used by llvm-mos for certain operations.
     // pub unsafe fn __set_v();
@@ -94,14 +97,6 @@ unsafe fn init_data_and_bss() {
             src = src.add(1);
             dst = dst.add(1);
         }
-    }
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn vblank_nmi() {
-    unsafe {
-        VBLANK = true;
-        return_from_interrupt();
     }
 }
 

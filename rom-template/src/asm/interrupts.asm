@@ -22,3 +22,8 @@ disable_irq_handler:
 __set_v:
     BIT #0x40
     RTS
+
+.global vblank_nmi
+vblank_nmi:
+    SMB0 mos8(VBLANK)
+    RTI
