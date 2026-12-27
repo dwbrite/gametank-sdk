@@ -56,8 +56,8 @@
 //! ```
 
 use crate::{
-    boot::wait,
     blitter::{Bcr, SpriteQuadrant},
+    boot::{VBLANK, wait},
     scr::VideoFlags,
     video_dma::{framebuffers::Framebuffers, spritemem::SpriteMem, VideoDma},
 };
@@ -220,12 +220,20 @@ impl<'a> BlitterGuard<'a> {
     /// **Must be called** after each draw operation before starting another,
     /// or before accessing video memory directly.
     ///
-    /// This waits for vblank (when the blitter finishes) and acknowledges
-    /// the completion by writing 0 to the start register.
+    /// This waits for the blitter's IRQ, but if the wait returns from the
+    /// vblank NMI we keep waiting. Only call this after starting a blit
+    /// or things will soft-lock within this loop. This acknowledges the
+    /// completion by writing 0 to the start register.
     #[inline(always)]
     pub fn wait_blit(&self) {
         unsafe {
-            wait();
+            loop {
+                VBLANK = false;
+                wait();
+                if !core::ptr::read_volatile(&raw const VBLANK) {
+                    break;
+                }
+            }
             let bcr = Bcr::new();
             bcr.start.write(0);
         }
