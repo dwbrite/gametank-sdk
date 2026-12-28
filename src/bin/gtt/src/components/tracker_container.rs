@@ -1,8 +1,11 @@
+use std::path::Path;
+
 use ratatui::{
     Frame,
     crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind},
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Style, Stylize},
+    text::Line,
     widgets::{Block, Borders},
 };
 
@@ -19,6 +22,8 @@ use crate::{
     },
     validation::ValidationError,
 };
+
+const MAX_FILE_NAME_LEN: usize = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AppFocus {
@@ -38,16 +43,18 @@ impl AppFocus {
 pub struct TrackerContainer {
     active_focus: AppFocus,
     control_deck: ControlDeck,
+    file_name: String,
     pattern_editor: PatternEditor,
 }
 
 impl TrackerContainer {
-    pub fn init(file: &TrackerFile) -> Self {
+    pub fn init(file: &TrackerFile, path: &Path) -> Self {
         let control_deck = ControlDeck::init();
         let mut pattern_editor = PatternEditor::init();
         pattern_editor.set_tuning(file.tuning.clone());
         let mut tc = TrackerContainer {
             control_deck,
+            file_name: display_file_name(path),
             pattern_editor,
             active_focus: AppFocus::ControlDeck,
         };
@@ -353,6 +360,10 @@ impl Component for TrackerContainer {
         let background = Block::new().bg(SCHEME.true_dark_color(SCHEME.black[0]));
 
         frame.render_widget(header, header_area);
+        frame.render_widget(
+            Line::from(format!(" {}", self.file_name)).right_aligned(),
+            header_area.centered_horizontally(Constraint::Length(PATTERN_TABLE_WIDTH)),
+        );
         self.control_deck.render(frame, deck_area, file);
         frame.render_widget(background, editor_area);
         self.pattern_editor.render(frame, editor_area, file);
@@ -365,6 +376,20 @@ impl Component for TrackerContainer {
 
         self.pattern_editor.render_popup(frame, area);
     }
+}
+
+fn display_file_name(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if name.chars().count() <= MAX_FILE_NAME_LEN {
+        return name;
+    }
+    name.chars()
+        .take(MAX_FILE_NAME_LEN - 1)
+        .chain(['…'])
+        .collect()
 }
 
 fn render_focus_indicator(frame: &mut Frame, area: Rect) {

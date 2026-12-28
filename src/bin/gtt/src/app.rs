@@ -87,7 +87,7 @@ impl App {
                 PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
             )
             .is_ok();
-        let tracker_container = TrackerContainer::init(&file_data);
+        let tracker_container = TrackerContainer::init(&file_data, &input_path);
         let player = Player::new(120);
         let mut file_browser = FileBrowser::new();
         let modal = if no_file {
@@ -303,7 +303,8 @@ impl App {
                     self.file_data.tuning.key_assignments =
                         config_to_tuning_keys(&self.config.bindings.key_assignments);
                     self.input_path = path;
-                    self.tracker_container = TrackerContainer::init(&self.file_data);
+                    self.tracker_container =
+                        TrackerContainer::init(&self.file_data, &self.input_path);
                     if let Some(player) = &mut self.player {
                         player.pause();
                     }
@@ -361,7 +362,8 @@ impl App {
                             config_to_tuning_keys(&self.config.bindings.key_assignments);
                         self.file_data = file_data;
                         self.input_path = path;
-                        self.tracker_container = TrackerContainer::init(&self.file_data);
+                        self.tracker_container =
+                            TrackerContainer::init(&self.file_data, &self.input_path);
                         if let Some(player) = &mut self.player {
                             player.pause();
                         }
