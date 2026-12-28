@@ -1,0 +1,57 @@
+use std::path::PathBuf;
+
+use crate::file::TuningData;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatternSlot {
+    AfterCurrent,
+    End,
+    At(usize),
+}
+
+pub enum ComponentAction {
+    RequestFocus,
+    OpenInstrumentEditor(usize),
+    OpenEnvelopeEditor(usize),
+    OpenTuningEditor,
+    OpenFileBrowser,
+    OpenQuitConfirm,
+    SaveFile,
+    Export,
+    ExportDirect,
+    CloseModal,
+    ConfirmExport(PathBuf),
+    Play,
+    PreviewNote { ch: usize, pattern: u8, row: u8 },
+    Quit,
+    SaveAndQuit,
+    InstrumentSaved(usize, [u8; 256]),
+    EnvelopeSaved(usize, Vec<u8>),
+    TuningSaved(TuningData),
+    OpenFile(PathBuf),
+    CreateNewFile(PathBuf),
+    PatternPrev,
+    PatternNext,
+    PatternResized,
+    PatternGoTo(isize),
+    PatternNew(PatternSlot),
+    PatternCopy(PatternSlot),
+    PatternDelete,
+    PatternMove(PatternSlot),
+    PatternEdited,
+    PatternZap,
+    OpenPatternDeleteConfirm,
+    MuteChannel,
+    UnmuteChannel,
+    ToggleMuteChannel,
+    SoloChannel,
+    DeleteBeats(usize),
+    DeleteVoiceBeats(usize),
+    DoubleBeats,
+    PasteAbove,
+    PasteBelow,
+    PasteVoiceBeats,
+    TripleBeats,
+    YankBeats(usize),
+    YankVoiceBeats(usize),
+}
