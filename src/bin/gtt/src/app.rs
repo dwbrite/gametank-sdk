@@ -263,15 +263,11 @@ impl App {
                 let area = f.area();
                 tc.render(f, area, file);
                 match modal {
-                    Some(Modal::CommandPalette) => cp.render(
-                        f,
-                        Rect {
-                            y: area.bottom().saturating_sub(1),
-                            height: 1,
-                            ..area
-                        },
-                        file,
-                    ),
+                    Some(Modal::CommandPalette) => {
+                        let height = cp.height().min(area.height);
+                        let y = area.bottom() - height;
+                        cp.render(f, Rect { y, height, ..area }, file)
+                    }
                     Some(Modal::EnvelopeEditor) => ee.render(f, area, file),
                     Some(Modal::Export) => ec.render(f, area, file),
                     Some(Modal::FileBrowser) => fb.render(f, area, file),

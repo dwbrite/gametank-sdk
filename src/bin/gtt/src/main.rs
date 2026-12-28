@@ -1,6 +1,7 @@
 mod action;
 mod app;
 mod cli_args;
+mod commands;
 mod component;
 mod components;
 mod config;

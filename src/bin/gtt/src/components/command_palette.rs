@@ -1,3 +1,9 @@
+use std::cmp::Reverse;
+
+use nucleo_matcher::{
+    Config, Matcher, Utf32Str,
+    pattern::{AtomKind, CaseMatching, Normalization, Pattern},
+};
 use rat_widget::text::HasScreenCursor;
 use rat_widget::text_input::{TextInput, TextInputState, handle_events};
 use ratatui::{
@@ -5,131 +11,165 @@ use ratatui::{
     crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind},
     layout::Rect,
     style::Style,
-    text::Span,
+    text::{Line, Span},
     widgets::{Block, Clear},
 };
 
 use crate::{
-    action::{ComponentAction, PatternSlot},
+    action::ComponentAction,
+    commands::{COMMANDS, Command, find_command, parse_command},
     component::Component,
     file::TrackerFile,
     scheme::SCHEME,
-    tracker::{PATTERN_BEATS, PATTERN_TABLE_WIDTH},
+    tracker::PATTERN_TABLE_WIDTH,
 };
+
+const MAX_MATCHES: usize = 4;
+const COLUMN_GAP: u16 = 2;
+
+struct Match {
+    command: &'static Command,
+    name: &'static str,
+    indices: Vec<u32>,
+}
 
 pub struct CommandPalette {
     input: TextInputState,
+    matcher: Matcher,
+    matches: Vec<Match>,
+    selected: Option<usize>,
+    typed: String,
 }
 
 impl CommandPalette {
     pub fn init() -> Self {
+        let mut config = Config::DEFAULT;
+        config.prefer_prefix = true;
         Self {
             input: TextInputState::new_focused(),
+            matcher: Matcher::new(config),
+            matches: Vec::new(),
+            selected: None,
+            typed: String::new(),
         }
+    }
+
+    pub fn height(&self) -> u16 {
+        self.matches.len() as u16 + 1
     }
 
     fn execute(&mut self) -> Vec<ComponentAction> {
         let mut actions = vec![ComponentAction::CloseModal];
-        actions.extend(parse_command(&self.input.value::<String>()));
-        self.input.set_value("");
+        actions.extend(parse_command(self.input.text()));
+        self.reset();
         actions
     }
-}
 
-/// Parses an optional hexadecimal row count (`F` or `0xF`). Rejects zero and
-/// anything larger than a pattern.
-fn parse_row_count(arg: Option<&str>) -> Option<usize> {
-    let Some(arg) = arg else { return Some(1) };
-    let digits = arg
-        .strip_prefix("0x")
-        .or(arg.strip_prefix("0X"))
-        .unwrap_or(arg);
-    let count = usize::from_str_radix(digits, 16).ok()?;
-    (1..=PATTERN_BEATS).contains(&count).then_some(count)
-}
+    fn reset(&mut self) {
+        self.input.set_value("");
+        self.update_matches();
+    }
 
-fn parse_pattern_offset(arg: &str) -> Option<isize> {
-    let (sign, unsigned) = match arg.strip_prefix('-') {
-        Some(rest) => ("-", rest),
-        None => ("", arg),
-    };
-    let digits = unsigned
-        .strip_prefix("0x")
-        .or(unsigned.strip_prefix("0X"))
-        .unwrap_or(unsigned);
-    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
+    fn update_matches(&mut self) {
+        self.typed = self.input.text().to_string();
+        self.selected = None;
+        let typed = self.typed.trim_start();
+        self.matches = if typed.is_empty() {
+            Vec::new()
+        } else if let Some((name, _)) = typed.split_once(char::is_whitespace) {
+            find_command(name)
+                .map(|command| Match {
+                    command,
+                    name: command.name,
+                    indices: Vec::new(),
+                })
+                .into_iter()
+                .collect()
+        } else {
+            search(&mut self.matcher, typed)
+        };
     }
-    isize::from_str_radix(&format!("{sign}{digits}"), 16).ok()
-}
 
-fn parse_pattern_slot(arg: &str) -> Option<PatternSlot> {
-    if arg == "-1" {
-        return Some(PatternSlot::End);
-    }
-    let digits = arg
-        .strip_prefix("0x")
-        .or(arg.strip_prefix("0X"))
-        .unwrap_or(arg);
-    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    usize::from_str_radix(digits, 16).ok().map(PatternSlot::At)
-}
-
-fn parse_command(input: &str) -> Vec<ComponentAction> {
-    let mut parts = input.split_whitespace();
-    let Some(name) = parts.next() else {
-        return Vec::new();
-    };
-    let arg = parts.next();
-    if parts.next().is_some() {
-        return Vec::new();
-    }
-    let action = match (name, arg) {
-        ("cp" | "copyp", _) => match arg {
-            None => Some(PatternSlot::AfterCurrent),
-            Some(arg) => parse_pattern_slot(arg),
+    fn cycle(&mut self, forward: bool) {
+        let typing_args = self.typed.trim_start().contains(char::is_whitespace);
+        if self.matches.is_empty() || typing_args {
+            return;
         }
-        .map(ComponentAction::PatternCopy),
-        ("d" | "delete", _) => parse_row_count(arg).map(ComponentAction::DeleteBeats),
-        ("double", None) => Some(ComponentAction::DoubleBeats),
-        ("dp" | "deletep", None) => Some(ComponentAction::OpenPatternDeleteConfirm),
-        ("dv" | "deletev", _) => parse_row_count(arg).map(ComponentAction::DeleteVoiceBeats),
-        ("envelope", None) => Some(ComponentAction::OpenEnvelopeEditor(0)),
-        ("exp" | "export", None) => Some(ComponentAction::ExportDirect),
-        ("instrument", None) => Some(ComponentAction::OpenInstrumentEditor(0)),
-        ("m", None) => Some(ComponentAction::ToggleMuteChannel),
-        ("mp" | "movep", _) => arg
-            .and_then(parse_pattern_slot)
-            .map(ComponentAction::PatternMove),
-        ("mute", None) => Some(ComponentAction::MuteChannel),
-        ("np" | "newp", _) => match arg {
-            None => Some(PatternSlot::AfterCurrent),
-            Some(arg) => parse_pattern_slot(arg),
-        }
-        .map(ComponentAction::PatternNew),
-        ("p" | "paste", None) => Some(ComponentAction::PasteBelow),
-        ("P" | "Paste", None) => Some(ComponentAction::PasteAbove),
-        ("play", None) => Some(ComponentAction::Play),
-        ("pn", None) => Some(ComponentAction::PatternNext),
-        ("pn", Some(arg)) => parse_pattern_offset(arg).map(ComponentAction::PatternGoTo),
-        ("pp", None) => Some(ComponentAction::PatternPrev),
-        ("pv" | "pastev", None) => Some(ComponentAction::PasteVoiceBeats),
-        ("q" | "quit", None) => Some(ComponentAction::Quit),
-        ("s" | "solo", None) => Some(ComponentAction::SoloChannel),
-        ("triple", None) => Some(ComponentAction::TripleBeats),
-        ("unmute", None) => Some(ComponentAction::UnmuteChannel),
-        ("w" | "write", None) => Some(ComponentAction::SaveFile),
-        ("wq" | "write-quit", None) => Some(ComponentAction::SaveAndQuit),
-        ("y" | "yank", _) => parse_row_count(arg).map(ComponentAction::YankBeats),
-        ("yv" | "yankv" | "yankovic" | "weirdal", _) => {
-            parse_row_count(arg).map(ComponentAction::YankVoiceBeats)
-        }
-        ("zap", None) => Some(ComponentAction::PatternZap),
-        _ => None,
-    };
-    action.into_iter().collect()
+        let last = self.matches.len() - 1;
+        self.selected = match (self.selected, forward) {
+            (None, true) => Some(0),
+            (None, false) => Some(last),
+            (Some(i), true) => (i < last).then_some(i + 1),
+            (Some(i), false) => i.checked_sub(1),
+        };
+        let text = match self.selected.map(|i| self.matches[i].command) {
+            None => self.typed.clone(),
+            Some(command) if command.args.is_empty() => command.name.to_string(),
+            Some(command) => format!("{} ", command.name),
+        };
+        self.input.set_value(text);
+        self.input.move_to_line_end(false);
+    }
+}
+
+fn search(matcher: &mut Matcher, query: &str) -> Vec<Match> {
+    let pattern = Pattern::new(
+        query,
+        CaseMatching::Smart,
+        Normalization::Smart,
+        AtomKind::Fuzzy,
+    );
+    let mut ranked: Vec<_> = COMMANDS
+        .iter()
+        .filter_map(|command| {
+            command
+                .names()
+                .filter_map(|name| {
+                    let mut indices = Vec::new();
+                    let haystack = Utf32Str::Ascii(name.as_bytes());
+                    let score = pattern.indices(haystack, matcher, &mut indices)?;
+                    let rank = (name != query, Reverse(score), name.len());
+                    Some((
+                        rank,
+                        Match {
+                            command,
+                            name,
+                            indices,
+                        },
+                    ))
+                })
+                .min_by_key(|(rank, _)| *rank)
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.truncate(MAX_MATCHES);
+    ranked.into_iter().map(|(_, found)| found).collect()
+}
+
+fn usage_line(found: &Match) -> Line<'static> {
+    let mut spans = name_spans(found, found.command.name);
+    if !found.command.args.is_empty() {
+        spans.push(Span::from(format!(" {}", found.command.args)));
+    }
+    for (i, alias) in found.command.aliases.iter().enumerate() {
+        spans.push(Span::from(if i == 0 { " (" } else { ", " }));
+        spans.extend(name_spans(found, alias));
+    }
+    if !found.command.aliases.is_empty() {
+        spans.push(Span::from(")"));
+    }
+    Line::from(spans)
+}
+
+fn name_spans(found: &Match, name: &'static str) -> Vec<Span<'static>> {
+    let matched = Style::new().fg(SCHEME.white[3]).bold();
+    name.char_indices()
+        .map(|(i, c)| {
+            let is_match = name == found.name && found.indices.contains(&(i as u32));
+            let style = if is_match { matched } else { Style::new() };
+            Span::styled(c.to_string(), style)
+        })
+        .collect()
 }
 
 impl Component for CommandPalette {
@@ -144,7 +184,7 @@ impl Component for CommandPalette {
             {
                 match code {
                     KeyCode::Esc => {
-                        self.input.set_value("");
+                        self.reset();
                         actions.push(ComponentAction::CloseModal);
                         break;
                     }
@@ -152,10 +192,18 @@ impl Component for CommandPalette {
                         actions.extend(self.execute());
                         break;
                     }
+                    KeyCode::Tab | KeyCode::BackTab => {
+                        self.cycle(*code == KeyCode::Tab);
+                        continue;
+                    }
                     _ => {}
                 }
             }
+            let before = self.input.text().to_string();
             handle_events(&mut self.input, true, event);
+            if self.input.text() != before {
+                self.update_matches();
+            }
         }
         actions
     }
@@ -171,10 +219,40 @@ impl Component for CommandPalette {
         let input_x = area.x + (area.width.saturating_sub(input_width)) / 2;
         let input_area = Rect {
             x: input_x + 1,
-            y: area.y,
+            y: area.bottom().saturating_sub(1),
             width: input_width,
             height: 1,
         };
+
+        let usages: Vec<_> = self.matches.iter().map(usage_line).collect();
+        let usage_width = usages.iter().map(Line::width).max().unwrap_or(0) as u16;
+        for (i, (usage, found)) in usages.into_iter().zip(&self.matches).enumerate() {
+            let y = area.y + i as u16;
+            if y >= input_area.y {
+                break;
+            }
+            let row_bg = if self.selected == Some(i) {
+                SCHEME.gray[0]
+            } else {
+                bg
+            };
+            let row_style = Style::new().bg(row_bg).fg(SCHEME.white[0]);
+            let row = Rect {
+                y,
+                height: 1,
+                ..area
+            };
+            frame.render_widget(Block::new().style(row_style), row);
+            frame.render_widget(usage, Rect { y, ..input_area });
+            frame.render_widget(
+                Span::from(found.command.description),
+                Rect {
+                    x: input_area.x + usage_width + COLUMN_GAP,
+                    y,
+                    ..input_area
+                },
+            );
+        }
 
         frame.render_widget(
             Span::from(":"),

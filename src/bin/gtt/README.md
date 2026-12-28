@@ -140,6 +140,7 @@ The control deck allows you to edit global track parameters, pattern-level param
 
 This provides quick keyboard-driven actions. All the commands available on the control deck are available on the command palette, plus more.
 When you start typing `:` your command input will start appearing at the very bottom of the screen.
+Matching commands are listed above the input as you type. Press Tab or Shift+Tab to cycle through them.
 Press Enter to execute or Esc to cancel the command input.
 
 | command          | hotkey          | description                                                       |

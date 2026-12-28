@@ -117,6 +117,7 @@ crossterm = "0.29.0"
 gte-acp = { path = "emulator/core/gte-acp", version = "0.17.1" }
 gte-w65c02s = { path = "emulator/core/gte-w65c02s", version = "0.17.1" }
 indexmap = { version = "2", features = ["serde"] }
+nucleo-matcher = "0.3.1"
 ratatui = "0.30.2"
 ratatui-explorer = "0.3.0"
 rat-widget = "3.2.1"
